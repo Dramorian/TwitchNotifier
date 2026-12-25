@@ -1,0 +1,171 @@
+/* TwitchNotifier's page controls. The button keeps Twitch's cloned native
+   classes for its colors, while these rules own layout so React's flex rules
+   cannot clip the label or stretch the control. */
+.twitchnotifier-wrapper {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  align-self: center !important;
+  min-width: max-content !important;
+  margin: 0 8px 0 0 !important;
+  vertical-align: middle !important;
+}
+
+button.twitchnotifier-button {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  width: auto !important;
+  min-width: max-content !important;
+  max-width: none !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+}
+
+button.twitchnotifier-button:hover {
+  filter: brightness(1.12);
+}
+
+button.twitchnotifier-button:focus-visible {
+  outline: 2px solid #9147ff !important;
+  outline-offset: 2px !important;
+}
+
+button.twitchnotifier-fallback-button {
+  background: #3a3d42 !important;
+  color: #efeff1 !important;
+}
+
+.twitchnotifier-button-content {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+}
+
+.twitchnotifier-icon {
+  display: inline-flex !important;
+  flex: 0 0 16px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 16px !important;
+  height: 16px !important;
+  color: currentColor !important;
+}
+
+.twitchnotifier-icon svg {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  fill: currentColor !important;
+}
+
+.twitchnotifier-label {
+  display: block !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+
+/* In-page removal confirmation. These are deliberately not alert()/confirm()
+   dialogs; the overlay, panel, and actions are all extension-owned DOM. */
+.twitchnotifier-dialog-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  padding: 16px !important;
+  background: rgba(0, 0, 0, 0.72) !important;
+}
+
+.twitchnotifier-dialog {
+  box-sizing: border-box !important;
+  width: min(400px, 100%) !important;
+  max-width: 100% !important;
+  padding: 24px !important;
+  border: 1px solid #3a3d42 !important;
+  border-radius: 8px !important;
+  background: #18181b !important;
+  color: #efeff1 !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5) !important;
+  font-family: inherit !important;
+}
+
+.twitchnotifier-dialog h2 {
+  margin: 0 0 12px !important;
+  color: inherit !important;
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+}
+
+.twitchnotifier-dialog p {
+  margin: 0 0 24px !important;
+  color: #adadb8 !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+
+.twitchnotifier-dialog-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+button.twitchnotifier-dialog-button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  min-height: 32px !important;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+}
+
+button.twitchnotifier-dialog-cancel {
+  background: #3a3d42 !important;
+  color: #efeff1 !important;
+}
+
+button.twitchnotifier-dialog-confirm {
+  background: #9147ff !important;
+  color: #ffffff !important;
+}
+
+button.twitchnotifier-dialog-button:hover {
+  filter: brightness(1.12);
+}
+
+button.twitchnotifier-dialog-button:focus-visible {
+  outline: 2px solid #ffffff !important;
+  outline-offset: 2px !important;
+}

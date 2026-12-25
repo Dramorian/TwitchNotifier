@@ -51,6 +51,7 @@ function contentScript({
   const clock = new Clock();
   let stored = { twitchStreams: [...tracked] };
   const storageSets = [];
+  let activeElement = null;
 
   function element(tag) {
     const el = {
@@ -115,6 +116,9 @@ function contentScript({
       addEventListener(name, fn) {
         (this.listeners[name] = this.listeners[name] || []).push(fn);
       },
+      focus() {
+        activeElement = this;
+      },
       querySelector(selector) {
         return query(this, selector, false);
       },
@@ -123,14 +127,16 @@ function contentScript({
         collect(this, selector, found);
         return found;
       },
-      cloneNode() {
+      cloneNode(deep = true) {
         const copy = element(this.tagName.toLowerCase());
         copy.attributes = { ...this.attributes };
         copy.className = this.className;
         copy.textContent = this.textContent;
         copy.innerHTML = this.innerHTML;
-        for (const child of this.children) {
-          copy.appendChild(child.cloneNode(true));
+        if (deep) {
+          for (const child of this.children) {
+            copy.appendChild(child.cloneNode(true));
+          }
         }
         return copy;
       },
@@ -160,6 +166,18 @@ function contentScript({
     if (selector === '[data-twitchnotifier-label]') {
       return el.getAttribute('data-twitchnotifier-label') === 'true';
     }
+    if (selector === '[data-twitchnotifier-dialog]') {
+      return el.getAttribute('data-twitchnotifier-dialog') === 'true';
+    }
+    if (selector === '[role="dialog"]') {
+      return el.getAttribute('role') === 'dialog';
+    }
+    if (selector === '[data-twitchnotifier-dialog-cancel]') {
+      return el.getAttribute('data-twitchnotifier-dialog-cancel') === 'true';
+    }
+    if (selector === '[data-twitchnotifier-dialog-confirm]') {
+      return el.getAttribute('data-twitchnotifier-dialog-confirm') === 'true';
+    }
     if (selector === '[data-a-target="tw-core-button-label-text"]') {
       return el.getAttribute('data-a-target') === 'tw-core-button-label-text';
     }
@@ -168,6 +186,9 @@ function contentScript({
     }
     if (selector === 'svg') {
       return el.tagName === 'SVG';
+    }
+    if (selector === 'path') {
+      return el.tagName === 'PATH';
     }
     if (selector === '[class*="ScCoreButtonLabel"]') {
       return String(el.className).includes('ScCoreButtonLabel');
@@ -259,13 +280,23 @@ function contentScript({
   headerRight.appendChild(subGroup);
 
   const documentRoot = element('html');
-  documentRoot.appendChild(headerRight);
+  const body = element('body');
+  documentRoot.appendChild(body);
+  body.appendChild(headerRight);
 
   const documentStub = {
     documentElement: documentRoot,
+    body,
+    get activeElement() {
+      return activeElement;
+    },
+    set activeElement(value) {
+      activeElement = value;
+    },
     querySelector: (selector) => query(documentRoot, selector, false),
     querySelectorAll: (selector) => documentRoot.querySelectorAll(selector),
     createElement: (tag) => element(tag),
+    createElementNS: (namespace, tag) => element(tag),
     contains: (node) => documentRoot.contains(node),
   };
 
@@ -288,6 +319,12 @@ function contentScript({
     document: documentStub,
     chrome,
     location: { pathname },
+    alert() {
+      throw new Error('native alert must not be used');
+    },
+    confirm() {
+      throw new Error('native confirm must not be used');
+    },
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
     setInterval: () => 1,
@@ -310,15 +347,31 @@ function contentScript({
     );
     return label ? label.children[0].textContent : null;
   };
+  const injectedDialog = () =>
+    documentStub.querySelector('[data-twitchnotifier-dialog]');
+  const dialogCancel = () =>
+    documentStub.querySelector('[data-twitchnotifier-dialog-cancel]');
+  const dialogConfirm = () =>
+    documentStub.querySelector('[data-twitchnotifier-dialog-confirm]');
+  const click = (target) =>
+    target.listeners.click[0]({
+      preventDefault() {},
+      stopPropagation() {},
+    });
 
   return {
     context,
     clock,
+    document: documentStub,
     headerRight,
     bitsGroup,
     subGroup,
     injectedButton,
     injectedWrapper,
+    injectedDialog,
+    dialogCancel,
+    dialogConfirm,
+    click,
     labelTextOf,
     storageSets,
     getStored: () => stored,
@@ -352,23 +405,27 @@ test('non-channel routes and invalid logins yield no button target', () => {
   assert.equal(vm.runInContext('getChannelLogin()', app.context), null);
 });
 
-test('button is injected into the header row before the subscribe group', () => {
+test('button is the first item in the native header row', () => {
   const app = contentScript({ pathname: '/bysammi' });
   const button = app.injectedButton();
   assert.ok(button, 'expected an injected button');
   assert.equal(button.getAttribute('data-a-target'), null);
-  assert.equal(button.className, 'ScCoreButton-sc-ocjdkq-0 jRpFkX');
+  assert.match(button.className, /ScCoreButton-sc-ocjdkq-0/);
+  assert.match(button.className, /twitchnotifier-button/);
   assert.equal(app.labelTextOf(button), 'Notify');
   assert.equal(button.getAttribute('aria-pressed'), 'false');
   assert.match(button.getAttribute('aria-label'), /bysammi/);
 
-  // Same row: direct child of channel-header-right, before Gift/Subscribe.
+  // Same row: the extension control is the direct first child, before Follow,
+  // Bits, Gift, and Subscribe.
   const wrapper = app.injectedWrapper();
   assert.ok(wrapper, 'expected an injected wrapper');
   assert.equal(wrapper.parentElement, app.headerRight);
-  const order = app.headerRight.children;
-  assert.ok(order.indexOf(wrapper) < order.indexOf(app.subGroup));
-  assert.ok(order.indexOf(wrapper) > order.indexOf(app.bitsGroup));
+  assert.equal(app.headerRight.children[0], wrapper);
+  assert.ok(
+    app.headerRight.children.indexOf(wrapper) <
+      app.headerRight.children.indexOf(app.bitsGroup)
+  );
 });
 
 test('injection is idempotent and does not duplicate on re-ensure', () => {
@@ -386,8 +443,8 @@ test('tracked channels render as Tracking with the check icon', () => {
   const button = app.injectedButton();
   assert.equal(app.labelTextOf(button), 'Tracking');
   assert.equal(button.getAttribute('aria-pressed'), 'true');
-  const svg = button.querySelector('svg');
-  assert.match(svg.innerHTML, /M9 16\.17/);
+  const path = button.querySelector('path');
+  assert.match(path.getAttribute('d'), /M9 16\.17/);
 });
 
 test('an icon-only native template keeps its icon and gains a label', () => {
@@ -397,9 +454,9 @@ test('an icon-only native template keeps its icon and gains a label', () => {
   assert.equal(app.labelTextOf(button), 'Notify');
   assert.ok(button.querySelector('svg'));
 
-  button.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  app.click(button);
   assert.equal(app.labelTextOf(button), 'Tracking');
-  assert.match(button.querySelector('svg').innerHTML, /M9 16\.17/);
+  assert.match(button.querySelector('path').getAttribute('d'), /M9 16\.17/);
 });
 
 test('a cloned header cannot leave duplicate injected controls', () => {
@@ -436,27 +493,54 @@ test('a stale channel state update cannot overwrite the current channel', () => 
   assert.match(button.getAttribute('aria-label'), /lirik/);
 });
 
-test('clicking toggles tracking in storage and flips the label', () => {
+test('adding tracks immediately and removing uses a custom confirmation', () => {
   const app = contentScript({ pathname: '/bysammi' });
   const button = app.injectedButton();
   assert.equal(app.labelTextOf(button), 'Notify');
 
-  button.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  app.click(button);
+  assert.deepEqual(Array.from(app.getStored().twitchStreams), ['bysammi']);
+  assert.equal(app.labelTextOf(button), 'Tracking');
+  assert.equal(app.injectedDialog(), null);
+
+  app.click(button);
+  assert.deepEqual(Array.from(app.getStored().twitchStreams), ['bysammi']);
+  assert.ok(app.injectedDialog());
+  assert.equal(
+    app
+      .injectedDialog()
+      .querySelector('[role="dialog"]')
+      .getAttribute('aria-modal'),
+    'true'
+  );
+  assert.equal(app.dialogCancel().textContent, 'Cancel');
+  assert.equal(app.dialogConfirm().textContent, 'Remove');
+
+  app.click(app.dialogCancel());
+  assert.equal(app.injectedDialog(), null);
   assert.deepEqual(Array.from(app.getStored().twitchStreams), ['bysammi']);
   assert.equal(app.labelTextOf(button), 'Tracking');
 
-  button.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  app.click(button);
+  app.click(app.dialogConfirm());
+  assert.equal(app.injectedDialog(), null);
   assert.deepEqual(Array.from(app.getStored().twitchStreams), []);
   assert.equal(app.labelTextOf(button), 'Notify');
 });
 
-test('clicking on a tracked channel untracks only that channel', () => {
+test('confirming removal untracks only the current channel', () => {
   const app = contentScript({
     pathname: '/bysammi',
     tracked: ['bysammi', 'lirik'],
   });
   const button = app.injectedButton();
-  button.listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+  app.click(button);
+  assert.deepEqual(Array.from(app.getStored().twitchStreams), [
+    'bysammi',
+    'lirik',
+  ]);
+
+  app.click(app.dialogConfirm());
   assert.deepEqual(Array.from(app.getStored().twitchStreams), ['lirik']);
 });
 
@@ -488,5 +572,7 @@ test('manifest registers the content script for twitch channel pages', () => {
   const [entry] = manifest.content_scripts;
   assert.ok(entry.matches.some((m) => m.includes('twitch.tv')));
   assert.deepEqual(entry.js, ['scripts/content.js']);
+  assert.deepEqual(entry.css, ['styles/content.css']);
   assert.ok(fs.existsSync(path.join(root, 'extension/scripts/content.js')));
+  assert.ok(fs.existsSync(path.join(root, 'extension/styles/content.css')));
 });

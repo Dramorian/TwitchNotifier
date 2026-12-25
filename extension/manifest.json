@@ -17,6 +17,7 @@
     {
       "matches": ["https://www.twitch.tv/*", "https://twitch.tv/*"],
       "js": ["scripts/content.js"],
+      "css": ["styles/content.css"],
       "run_at": "document_idle"
     }
   ],
